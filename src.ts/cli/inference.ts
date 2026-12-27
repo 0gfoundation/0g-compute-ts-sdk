@@ -1140,7 +1140,11 @@ export default function inference(program: Command) {
                     (step) => console.log(step.message)
                 )
                 if (result) {
-                    if (!result.success) {
+                    if (result.status === 'unsupported') {
+                        console.log(
+                            '⚠️  Service not verified: the CLI cannot check this TEE type, verify the reports manually'
+                        )
+                    } else if (!result.success) {
                         console.log('❌ Service verification failed')
                     }
                 } else {

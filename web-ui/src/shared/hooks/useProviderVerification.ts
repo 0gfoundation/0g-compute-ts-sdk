@@ -126,6 +126,11 @@ export function useProviderVerification() {
                 addLog('info', `Total reports downloaded: ${reports.length}`)
                 if (success) {
                     addLog('success', '✅ Provider verification PASSED')
+                } else if (result.status === 'unsupported') {
+                    addLog(
+                        'warning',
+                        '⚠️ Provider NOT VERIFIED: this TEE type needs a manual check'
+                    )
                 } else {
                     addLog('error', '❌ Provider verification FAILED')
                 }

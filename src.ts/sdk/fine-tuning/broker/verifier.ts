@@ -41,6 +41,9 @@ export interface SignerReportMatch {
 }
 
 export interface VerificationResult {
+    /**
+     * True only when the signer and compose checks both passed
+     */
     success: boolean
     teeVerifier: string
     reportsGenerated: string[]
@@ -308,7 +311,7 @@ export class Verifier extends BrokerBase {
             log('info', '')
 
             return {
-                success: true,
+                success: verificationSummary.allVerificationsPassed,
                 teeVerifier: 'dstack',
                 reportsGenerated: ['combined'],
                 outputDirectory: outputDir,
