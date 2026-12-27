@@ -35,8 +35,19 @@ export interface SignerReportMatch {
     match: boolean
 }
 
+/**
+ * - passed: every automated check ran and passed
+ * - failed: a check failed, or a report was missing data the check needs
+ * - unsupported: the SDK can't check this TEE type, so verify the reports manually
+ */
+export type VerificationStatus = 'passed' | 'failed' | 'unsupported'
+
 export interface VerificationResult {
+    /**
+     * True only when every automated check ran and passed (status is 'passed')
+     */
     success: boolean
+    status?: VerificationStatus
     teeVerifier: string
     targetSeparated: boolean
     verifierURL?: string
@@ -273,8 +284,10 @@ export class Verifier extends ZGServingUserBrokerBase {
 
             // If cryptopilot, return after step 3
             if (teeVerifier === 'cryptopilot') {
+                log('warning', '   ⚠️  The SDK does not check CryptoPilot reports. Verify the downloaded report manually.')
                 return {
-                    success: true,
+                    success: false,
+                    status: 'unsupported',
                     teeVerifier,
                     targetSeparated,
                     verifierURL,
@@ -396,6 +409,14 @@ export class Verifier extends ZGServingUserBrokerBase {
             log('info', '🎯 ============================================================================')
             log('info', '')
 
+            let status: VerificationStatus = 'failed'
+            if (verificationSummary.allVerificationsPassed) {
+                status = 'passed'
+            } else if (teeVerifier !== 'dstack' && signerAllMatch) {
+                // Only the signer could be checked for this TEE type
+                status = 'unsupported'
+            }
+
             // Step 6: Image verification guidance
             log('step', '🖼️  Step 6: Image Verification')
 
@@ -507,7 +528,8 @@ export class Verifier extends ZGServingUserBrokerBase {
             }
 
             return {
-                success: true,
+                success: status === 'passed',
+                status,
                 teeVerifier,
                 targetSeparated,
                 verifierURL,
@@ -568,7 +590,6 @@ export class Verifier extends ZGServingUserBrokerBase {
         composeDetails: Record<string, { calculatedHash?: string; eventLogHash?: string; error?: string }>
     }> {
         const allImages: string[] = []
-        let composeVerificationCount = 0
         let passedComposeVerifications = 0
         const composeDetails: Record<string, { calculatedHash?: string; eventLogHash?: string; error?: string }> = {}
 
@@ -580,6 +601,9 @@ export class Verifier extends ZGServingUserBrokerBase {
                 !report.event_log
             ) {
                 log('warning', `   ⚠️  Warning: ${reportType} report missing tcb_info or event_log`)
+                composeDetails[reportType] = {
+                    error: 'Report missing tcb_info or event_log',
+                }
                 continue
             }
 
@@ -605,12 +629,14 @@ export class Verifier extends ZGServingUserBrokerBase {
                     eventLog = report.event_log
                 } else {
                     log('warning', `   ⚠️  Warning: event_log is not in expected format`)
+                    composeDetails[reportType] = {
+                        error: 'event_log is not in expected format',
+                    }
                     continue
                 }
 
                 // Verify compose hash against event log
                 const composeResult = this.verifyComposeHash(tcbInfo, eventLog)
-                composeVerificationCount++
                 if (composeResult.isValid) {
                     passedComposeVerifications++
                 }
@@ -647,12 +673,17 @@ export class Verifier extends ZGServingUserBrokerBase {
                 })
             } catch (error) {
                 log('warning', `   ⚠️  Error processing ${reportType} report: ${error}`)
+                // Keep the result of a check that already ran
+                composeDetails[reportType] ??= {
+                    error: `Error processing report: ${error}`,
+                }
             }
         }
 
+        // A report that couldn't be checked counts as not passed
+        const reportCount = Object.keys(reports).length
         const composeVerificationPassed =
-            composeVerificationCount > 0 &&
-            passedComposeVerifications === composeVerificationCount
+            reportCount > 0 && passedComposeVerifications === reportCount
         return {
             images: allImages,
             composeVerificationPassed,
